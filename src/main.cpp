@@ -2,6 +2,7 @@
 #include <Geode/modify/CCTouchDispatcher.hpp>
 #include <cmath>
 #include <unordered_map>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -33,20 +34,28 @@ public:
         if (borderWidth <= 0.01f || borderWidth > 20.0f) borderWidth = 2.0f;
 
         float radius = 10.0f * scale;
+        constexpr int segments = 64;
+
+        std::vector<CCPoint> vertices(segments);
+        for (int i = 0; i < segments; ++i) {
+            float angle = 2.0f * 3.14159265f * i / segments;
+            vertices[i] = ccp(radius * std::cos(angle), radius * std::sin(angle));
+        }
 
         auto drawNode = CCDrawNode::create();
 
-        // Внутренняя заливка (включена по умолчанию, настраивается свой цвет и прозрачность)
+        // Круглая заливка через 64-угольник (вместо квадратного drawDot)
         if (enableFill && fillColor.a > 0) {
-            drawNode->drawDot(ccp(0, 0), radius, ccc4f(
+            ccColor4F fillCol = {
                 fillColor.r / 255.f,
                 fillColor.g / 255.f,
                 fillColor.b / 255.f,
                 fillColor.a / 255.f
-            ));
+            };
+            drawNode->drawPolygon(vertices.data(), segments, fillCol, 0.f, ccc4f(0, 0, 0, 0));
         }
 
-        // Внешняя обводка
+        // Внешняя круглая обводка
         if (outlineColor.a > 0) {
             ccColor4F borderColor = {
                 outlineColor.r / 255.f,
@@ -55,13 +64,10 @@ public:
                 outlineColor.a / 255.f
             };
 
-            constexpr int segments = 64;
             float halfWidth = borderWidth * 0.5f;
             for (int i = 0; i < segments; ++i) {
-                float a1 = 2.0f * 3.14159265f * i / segments;
-                float a2 = 2.0f * 3.14159265f * (i + 1) / segments;
-                CCPoint p1 = ccp(radius * std::cos(a1), radius * std::sin(a1));
-                CCPoint p2 = ccp(radius * std::cos(a2), radius * std::sin(a2));
+                const CCPoint& p1 = vertices[i];
+                const CCPoint& p2 = vertices[(i + 1) % segments];
                 drawNode->drawSegment(p1, p2, halfWidth, borderColor);
             }
         }
