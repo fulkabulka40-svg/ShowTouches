@@ -6,6 +6,14 @@
 using namespace geode::prelude;
 
 class TouchRingNode : public CCNode {
+protected:
+    ccColor4B m_color;
+    float m_radius;
+    float m_borderWidth;
+    int m_fillAlpha;
+    float m_duration;
+    float m_elapsed = 0.f;
+
 public:
     static TouchRingNode* create(CCPoint pos) {
         auto ret = new TouchRingNode();
@@ -23,49 +31,53 @@ public:
         this->setPosition(pos);
         this->setZOrder(999999);
 
-        auto color = Mod::get()->getSettingValue<ccColor4B>("color");
-        float radius = static_cast<float>(Mod::get()->getSettingValue<double>("scale"));
-        float borderWidth = static_cast<float>(Mod::get()->getSettingValue<double>("outline-width"));
-        int fillAlpha = static_cast<int>(Mod::get()->getSettingValue<int64_t>("fill-opacity"));
-        float duration = static_cast<float>(Mod::get()->getSettingValue<double>("duration"));
+        m_color = Mod::get()->getSettingValue<ccColor4B>("color");
+        m_radius = static_cast<float>(Mod::get()->getSettingValue<double>("scale"));
+        m_borderWidth = static_cast<float>(Mod::get()->getSettingValue<double>("outline-width"));
+        m_fillAlpha = static_cast<int>(Mod::get()->getSettingValue<int64_t>("fill-opacity"));
+        m_duration = static_cast<float>(Mod::get()->getSettingValue<double>("duration"));
 
-        auto drawNode = CCDrawNode::create();
+        this->scheduleUpdate();
+        return true;
+    }
 
-        ccColor4F fillColor = {
-            color.r / 255.f,
-            color.g / 255.f,
-            color.b / 255.f,
-            fillAlpha / 255.f
-        };
+    void update(float dt) override {
+        m_elapsed += dt;
+        if (m_elapsed >= m_duration) {
+            this->removeFromParentAndCleanup(true);
+        }
+    }
 
-        ccColor4F borderColor = {
-            color.r / 255.f,
-            color.g / 255.f,
-            color.b / 255.f,
-            color.a / 255.f
-        };
+    void draw() override {
+        CCNode::draw();
+
+        float progress = std::min(m_elapsed / m_duration, 1.0f);
+        float alphaMult = 1.0f - progress;
 
         constexpr int segments = 64;
         std::vector<CCPoint> vertices(segments);
         for (int i = 0; i < segments; ++i) {
-            float angle = 2.0f * static_cast<float>(M_PI) * i / segments;
-            vertices[i] = ccp(radius * std::cos(angle), radius * std::sin(angle));
+            float angle = 2.0f * 3.14159265f * i / segments;
+            vertices[i] = ccp(m_radius * std::cos(angle), m_radius * std::sin(angle));
         }
 
-        drawNode->drawPolygon(vertices.data(), segments, fillColor, borderWidth, borderColor);
-        this->addChild(drawNode);
+        if (m_fillAlpha > 0) {
+            GLubyte currentFillAlpha = static_cast<GLubyte>(m_fillAlpha * alphaMult);
+            ccDrawSolidPoly(vertices.data(), segments, ccc4f(
+                m_color.r / 255.f,
+                m_color.g / 255.f,
+                m_color.b / 255.f,
+                currentFillAlpha / 255.f
+            ));
+        }
 
-        drawNode->runAction(CCSequence::create(
-            CCFadeOut::create(duration),
-            CCCallFunc::create(this, callfunc_selector(TouchRingNode::removeSelf)),
-            nullptr
-        ));
-
-        return true;
-    }
-
-    void removeSelf() {
-        this->removeFromParentAndCleanup(true);
+        GLubyte currentBorderAlpha = static_cast<GLubyte>(m_color.a * alphaMult);
+        if (currentBorderAlpha > 0) {
+            glLineWidth(m_borderWidth);
+            ccDrawColor4B(m_color.r, m_color.g, m_color.b, currentBorderAlpha);
+            ccDrawPoly(vertices.data(), segments, true);
+            glLineWidth(1.0f);
+        }
     }
 };
 
@@ -73,14 +85,15 @@ class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
     void touches(CCSet* touches, CCEvent* event, unsigned int index) {
         CCTouchDispatcher::touches(touches, event, index);
 
-        if (index != CCTOUCHBEGAN) return;
+        // 0 = CCTOUCHBEGAN
+        if (index != 0) return;
         if (!Mod::get()->getSettingValue<bool>("enabled")) return;
 
         auto scene = CCDirector::sharedDirector()->getRunningScene();
         if (!scene || !touches) return;
 
         for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
-            if (auto touch = typeinfo_cast<CCTouch*>(*it)) {
+            if (auto touch = static_cast<CCTouch*>(*it)) {
                 auto ring = TouchRingNode::create(touch->getLocation());
                 scene->addChild(ring);
             }
