@@ -1,7 +1,6 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/CCEGLViewProtocol.hpp>
+#include <Geode/modify/CCTouchDispatcher.hpp>
 #include <cmath>
-#include <vector>
 
 using namespace geode::prelude;
 
@@ -35,7 +34,6 @@ public:
 
         auto drawNode = CCDrawNode::create();
 
-        // Заливка (если fill-opacity > 0)
         if (fillAlpha > 0) {
             drawNode->drawDot(ccp(0, 0), radius, ccc4f(
                 color.r / 255.f,
@@ -45,7 +43,6 @@ public:
             ));
         }
 
-        // Обводка через drawSegment (работает на OpenGL ES 2.0 на Android с любой толщиной)
         if (color.a > 0) {
             ccColor4F borderColor = {
                 color.r / 255.f,
@@ -78,33 +75,24 @@ public:
     }
 };
 
-void spawnTouchRings(int num, float xs[], float ys[]) {
-    if (!Mod::get()->getSettingValue<bool>("enabled")) return;
+class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
+    void touchesBegan(CCSet* touches, CCEvent* event) {
+        CCTouchDispatcher::touchesBegan(touches, event);
 
-    auto director = CCDirector::sharedDirector();
-    auto target = director->getNotificationNode();
-    if (!target) {
-        target = director->getRunningScene();
-    }
-    if (!target) return;
+        if (!Mod::get()->getSettingValue<bool>("enabled")) return;
 
-    for (int i = 0; i < num; ++i) {
-        CCPoint pos = director->convertToGL(ccp(xs[i], ys[i]));
-        auto ring = TouchRingNode::create(pos);
-        target->addChild(ring);
-    }
-}
+        auto director = CCDirector::sharedDirector();
+        auto target = director->getNotificationNode();
+        if (!target) {
+            target = director->getRunningScene();
+        }
+        if (!target || !touches) return;
 
-class $modify(ShowTouchesEGLView, CCEGLViewProtocol) {
-#ifdef GEODE_IS_ANDROID
-    void handleTouchesBegin(int num, int ids[], float xs[], float ys[], double timestamp) {
-        CCEGLViewProtocol::handleTouchesBegin(num, ids, xs, ys, timestamp);
-        spawnTouchRings(num, xs, ys);
+        for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
+            if (auto touch = static_cast<CCTouch*>(*it)) {
+                auto ring = TouchRingNode::create(touch->getLocation());
+                target->addChild(ring);
+            }
+        }
     }
-#else
-    void handleTouchesBegin(int num, int ids[], float xs[], float ys[]) {
-        CCEGLViewProtocol::handleTouchesBegin(num, ids, xs, ys);
-        spawnTouchRings(num, xs, ys);
-    }
-#endif
 };
