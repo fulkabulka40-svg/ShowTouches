@@ -78,24 +78,33 @@ public:
     }
 };
 
+void spawnTouchRings(int num, float xs[], float ys[]) {
+    if (!Mod::get()->getSettingValue<bool>("enabled")) return;
+
+    auto director = CCDirector::sharedDirector();
+    auto target = director->getNotificationNode();
+    if (!target) {
+        target = director->getRunningScene();
+    }
+    if (!target) return;
+
+    for (int i = 0; i < num; ++i) {
+        CCPoint pos = director->convertToGL(ccp(xs[i], ys[i]));
+        auto ring = TouchRingNode::create(pos);
+        target->addChild(ring);
+    }
+}
+
 class $modify(ShowTouchesEGLView, CCEGLViewProtocol) {
+#ifdef GEODE_IS_ANDROID
+    void handleTouchesBegin(int num, int ids[], float xs[], float ys[], double timestamp) {
+        CCEGLViewProtocol::handleTouchesBegin(num, ids, xs, ys, timestamp);
+        spawnTouchRings(num, xs, ys);
+    }
+#else
     void handleTouchesBegin(int num, int ids[], float xs[], float ys[]) {
         CCEGLViewProtocol::handleTouchesBegin(num, ids, xs, ys);
-
-        if (!Mod::get()->getSettingValue<bool>("enabled")) return;
-
-        auto director = CCDirector::sharedDirector();
-        auto target = director->getNotificationNode();
-        if (!target) {
-            target = director->getRunningScene();
-        }
-        if (!target) return;
-
-        for (int i = 0; i < num; ++i) {
-            // Переводим экранные координаты тача в координаты Cocos2d
-            CCPoint pos = director->convertToGL(ccp(xs[i], ys[i]));
-            auto ring = TouchRingNode::create(pos);
-            target->addChild(ring);
-        }
+        spawnTouchRings(num, xs, ys);
     }
+#endif
 };
