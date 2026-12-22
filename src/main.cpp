@@ -23,13 +23,17 @@ public:
         this->setPosition(pos);
         this->setZOrder(999999);
 
+        // В Geode v6 читаем точные типы: float для "float" и int для "int"
         auto color = Mod::get()->getSettingValue<ccColor4B>("color");
-        float scale = static_cast<float>(Mod::get()->getSettingValue<double>("scale"));
-        float borderWidth = static_cast<float>(Mod::get()->getSettingValue<double>("outline-width"));
-        int fillAlpha = static_cast<int>(Mod::get()->getSettingValue<int64_t>("fill-opacity"));
+        float scale = Mod::get()->getSettingValue<float>("scale");
+        float borderWidth = Mod::get()->getSettingValue<float>("outline-width");
+        int fillAlpha = Mod::get()->getSettingValue<int>("fill-opacity");
 
-        // Базовый радиус 15.0 * scale (при scale = 0.7 получается компактное кольцо 10.5px)
-        float radius = 15.0f * scale;
+        // Защита на случай сброса настроек: базовый радиус 14.0f * scale (при 0.7 = ~10px)
+        if (scale <= 0.01f || scale > 10.0f) scale = 0.7f;
+        if (borderWidth <= 0.01f || borderWidth > 20.0f) borderWidth = 2.0f;
+
+        float radius = 14.0f * scale;
 
         auto drawNode = CCDrawNode::create();
 
@@ -74,10 +78,9 @@ class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
 
         if (!Mod::get()->getSettingValue<bool>("enabled")) return;
 
-        auto director = CCDirector::sharedDirector();
-        auto target = director->getNotificationNode();
-        if (!target) target = director->getRunningScene();
-        if (!target || !touches) return;
+        // Вешаем напрямую на текущую сцену (главное меню, редактор, PlayLayer) с максимальным zOrder
+        auto scene = CCDirector::sharedDirector()->getRunningScene();
+        if (!scene || !touches) return;
 
         for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
             if (auto touch = static_cast<CCTouch*>(*it)) {
@@ -87,7 +90,7 @@ class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
                 }
 
                 auto ring = TouchRingNode::create(touch->getLocation());
-                target->addChild(ring);
+                scene->addChild(ring, 999999);
                 s_activeRings[id] = ring;
             }
         }
@@ -98,10 +101,17 @@ class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
 
         if (!touches || !Mod::get()->getSettingValue<bool>("follow-finger")) return;
 
+        auto scene = CCDirector::sharedDirector()->getRunningScene();
+
         for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
             if (auto touch = static_cast<CCTouch*>(*it)) {
                 int id = touch->getID();
                 if (s_activeRings.count(id) && s_activeRings[id]) {
+                    // Если сцена сменилась во время удержания пальца, переносим кольцо на новую сцену
+                    if (scene && s_activeRings[id]->getParent() != scene) {
+                        s_activeRings[id]->removeFromParentAndCleanup(false);
+                        scene->addChild(s_activeRings[id], 999999);
+                    }
                     s_activeRings[id]->setPosition(touch->getLocation());
                 }
             }
