@@ -51,9 +51,6 @@ public:
     void draw() override {
         CCNode::draw();
 
-        float progress = std::min(m_elapsed / m_duration, 1.0f);
-        float alphaMult = 1.0f - progress;
-
         constexpr int segments = 64;
         std::vector<CCPoint> vertices(segments);
         for (int i = 0; i < segments; ++i) {
@@ -61,20 +58,20 @@ public:
             vertices[i] = ccp(m_radius * std::cos(angle), m_radius * std::sin(angle));
         }
 
+        // Заливка без затухания
         if (m_fillAlpha > 0) {
-            GLubyte currentFillAlpha = static_cast<GLubyte>(m_fillAlpha * alphaMult);
             ccDrawSolidPoly(vertices.data(), segments, ccc4f(
                 m_color.r / 255.f,
                 m_color.g / 255.f,
                 m_color.b / 255.f,
-                currentFillAlpha / 255.f
+                m_fillAlpha / 255.f
             ));
         }
 
-        GLubyte currentBorderAlpha = static_cast<GLubyte>(m_color.a * alphaMult);
-        if (currentBorderAlpha > 0) {
+        // Обводка без затухания — горит ярко и резко пропадает по истечении duration
+        if (m_color.a > 0) {
             glLineWidth(m_borderWidth);
-            ccDrawColor4B(m_color.r, m_color.g, m_color.b, currentBorderAlpha);
+            ccDrawColor4B(m_color.r, m_color.g, m_color.b, m_color.a);
             ccDrawPoly(vertices.data(), segments, true);
             glLineWidth(1.0f);
         }
