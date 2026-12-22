@@ -1,14 +1,11 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCTouchDispatcher.hpp>
 #include <cmath>
+#include <unordered_map>
 
 using namespace geode::prelude;
 
 class TouchRingNode : public CCNode {
-protected:
-    float m_duration;
-    float m_elapsed = 0.f;
-
 public:
     static TouchRingNode* create(CCPoint pos) {
         auto ret = new TouchRingNode();
@@ -27,10 +24,12 @@ public:
         this->setZOrder(999999);
 
         auto color = Mod::get()->getSettingValue<ccColor4B>("color");
-        float radius = static_cast<float>(Mod::get()->getSettingValue<double>("scale"));
+        float scale = static_cast<float>(Mod::get()->getSettingValue<double>("scale"));
         float borderWidth = static_cast<float>(Mod::get()->getSettingValue<double>("outline-width"));
         int fillAlpha = static_cast<int>(Mod::get()->getSettingValue<int64_t>("fill-opacity"));
-        m_duration = static_cast<float>(Mod::get()->getSettingValue<double>("duration"));
+
+        // Базовый радиус 15.0 * scale (при scale = 0.7 получается компактное кольцо 10.5px)
+        float radius = 15.0f * scale;
 
         auto drawNode = CCDrawNode::create();
 
@@ -63,17 +62,11 @@ public:
         }
 
         this->addChild(drawNode);
-        this->scheduleUpdate();
         return true;
     }
-
-    void update(float dt) override {
-        m_elapsed += dt;
-        if (m_elapsed >= m_duration) {
-            this->removeFromParentAndCleanup(true);
-        }
-    }
 };
+
+static std::unordered_map<int, Ref<TouchRingNode>> s_activeRings;
 
 class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
     void touchesBegan(CCSet* touches, CCEvent* event) {
@@ -83,16 +76,57 @@ class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
 
         auto director = CCDirector::sharedDirector();
         auto target = director->getNotificationNode();
-        if (!target) {
-            target = director->getRunningScene();
-        }
+        if (!target) target = director->getRunningScene();
         if (!target || !touches) return;
 
         for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
             if (auto touch = static_cast<CCTouch*>(*it)) {
+                int id = touch->getID();
+                if (s_activeRings.count(id) && s_activeRings[id]) {
+                    s_activeRings[id]->removeFromParentAndCleanup(true);
+                }
+
                 auto ring = TouchRingNode::create(touch->getLocation());
                 target->addChild(ring);
+                s_activeRings[id] = ring;
             }
         }
+    }
+
+    void touchesMoved(CCSet* touches, CCEvent* event) {
+        CCTouchDispatcher::touchesMoved(touches, event);
+
+        if (!touches || !Mod::get()->getSettingValue<bool>("follow-finger")) return;
+
+        for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
+            if (auto touch = static_cast<CCTouch*>(*it)) {
+                int id = touch->getID();
+                if (s_activeRings.count(id) && s_activeRings[id]) {
+                    s_activeRings[id]->setPosition(touch->getLocation());
+                }
+            }
+        }
+    }
+
+    void touchesEnded(CCSet* touches, CCEvent* event) {
+        CCTouchDispatcher::touchesEnded(touches, event);
+
+        if (!touches) return;
+        for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
+            if (auto touch = static_cast<CCTouch*>(*it)) {
+                int id = touch->getID();
+                if (s_activeRings.count(id)) {
+                    if (s_activeRings[id]) {
+                        s_activeRings[id]->removeFromParentAndCleanup(true);
+                    }
+                    s_activeRings.erase(id);
+                }
+            }
+        }
+    }
+
+    void touchesCancelled(CCSet* touches, CCEvent* event) {
+        CCTouchDispatcher::touchesCancelled(touches, event);
+        this->touchesEnded(touches, event);
     }
 };
