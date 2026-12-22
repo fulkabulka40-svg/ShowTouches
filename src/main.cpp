@@ -23,17 +23,16 @@ public:
         this->setPosition(pos);
         this->setZOrder(999999);
 
-        // В Geode v6 читаем точные типы: float для "float" и int для "int"
         auto color = Mod::get()->getSettingValue<ccColor4B>("color");
         float scale = Mod::get()->getSettingValue<float>("scale");
         float borderWidth = Mod::get()->getSettingValue<float>("outline-width");
         int fillAlpha = Mod::get()->getSettingValue<int>("fill-opacity");
 
-        // Защита на случай сброса настроек: базовый радиус 14.0f * scale (при 0.7 = ~10px)
-        if (scale <= 0.01f || scale > 10.0f) scale = 0.7f;
+        if (scale <= 0.01f || scale > 10.0f) scale = 1.0f;
         if (borderWidth <= 0.01f || borderWidth > 20.0f) borderWidth = 2.0f;
 
-        float radius = 14.0f * scale;
+        // Базовый радиус 10.0f * scale (при дефолтном scale = 1.0 даёт компактное кольцо 10px)
+        float radius = 10.0f * scale;
 
         auto drawNode = CCDrawNode::create();
 
@@ -73,70 +72,45 @@ public:
 static std::unordered_map<int, Ref<TouchRingNode>> s_activeRings;
 
 class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
-    void touchesBegan(CCSet* touches, CCEvent* event) {
-        CCTouchDispatcher::touchesBegan(touches, event);
+    void touches(CCSet* touches, CCEvent* event, unsigned int index) {
+        // Сначала запоминаем тачи ДО того, как игра/меню их обработают и очистят
+        if (touches && Mod::get()->getSettingValue<bool>("enabled")) {
+            auto scene = CCDirector::sharedDirector()->getRunningScene();
+            bool follow = Mod::get()->getSettingValue<bool>("follow-finger");
 
-        if (!Mod::get()->getSettingValue<bool>("enabled")) return;
+            for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
+                if (auto touch = static_cast<CCTouch*>(*it)) {
+                    int id = touch->getID();
 
-        // Вешаем напрямую на текущую сцену (главное меню, редактор, PlayLayer) с максимальным zOrder
-        auto scene = CCDirector::sharedDirector()->getRunningScene();
-        if (!scene || !touches) return;
-
-        for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
-            if (auto touch = static_cast<CCTouch*>(*it)) {
-                int id = touch->getID();
-                if (s_activeRings.count(id) && s_activeRings[id]) {
-                    s_activeRings[id]->removeFromParentAndCleanup(true);
-                }
-
-                auto ring = TouchRingNode::create(touch->getLocation());
-                scene->addChild(ring, 999999);
-                s_activeRings[id] = ring;
-            }
-        }
-    }
-
-    void touchesMoved(CCSet* touches, CCEvent* event) {
-        CCTouchDispatcher::touchesMoved(touches, event);
-
-        if (!touches || !Mod::get()->getSettingValue<bool>("follow-finger")) return;
-
-        auto scene = CCDirector::sharedDirector()->getRunningScene();
-
-        for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
-            if (auto touch = static_cast<CCTouch*>(*it)) {
-                int id = touch->getID();
-                if (s_activeRings.count(id) && s_activeRings[id]) {
-                    // Если сцена сменилась во время удержания пальца, переносим кольцо на новую сцену
-                    if (scene && s_activeRings[id]->getParent() != scene) {
-                        s_activeRings[id]->removeFromParentAndCleanup(false);
-                        scene->addChild(s_activeRings[id], 999999);
+                    if (index == 0) { // CCTOUCHBEGAN (нажатие в любом месте: меню, уровень, редактор)
+                        if (s_activeRings.count(id) && s_activeRings[id]) {
+                            s_activeRings[id]->removeFromParentAndCleanup(true);
+                        }
+                        if (scene) {
+                            auto ring = TouchRingNode::create(touch->getLocation());
+                            scene->addChild(ring, 999999);
+                            s_activeRings[id] = ring;
+                        }
+                    } else if (index == 1) { // CCTOUCHMOVED (ведение пальцем)
+                        if (follow && s_activeRings.count(id) && s_activeRings[id]) {
+                            if (scene && s_activeRings[id]->getParent() != scene) {
+                                s_activeRings[id]->removeFromParentAndCleanup(false);
+                                scene->addChild(s_activeRings[id], 999999);
+                            }
+                            s_activeRings[id]->setPosition(touch->getLocation());
+                        }
+                    } else if (index == 2 || index == 3) { // CCTOUCHENDED / CCTOUCHCANCELLED (отрыв пальца)
+                        if (s_activeRings.count(id)) {
+                            if (s_activeRings[id]) {
+                                s_activeRings[id]->removeFromParentAndCleanup(true);
+                            }
+                            s_activeRings.erase(id);
+                        }
                     }
-                    s_activeRings[id]->setPosition(touch->getLocation());
                 }
             }
         }
-    }
 
-    void touchesEnded(CCSet* touches, CCEvent* event) {
-        CCTouchDispatcher::touchesEnded(touches, event);
-
-        if (!touches) return;
-        for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
-            if (auto touch = static_cast<CCTouch*>(*it)) {
-                int id = touch->getID();
-                if (s_activeRings.count(id)) {
-                    if (s_activeRings[id]) {
-                        s_activeRings[id]->removeFromParentAndCleanup(true);
-                    }
-                    s_activeRings.erase(id);
-                }
-            }
-        }
-    }
-
-    void touchesCancelled(CCSet* touches, CCEvent* event) {
-        CCTouchDispatcher::touchesCancelled(touches, event);
-        this->touchesEnded(touches, event);
+        CCTouchDispatcher::touches(touches, event, index);
     }
 };
