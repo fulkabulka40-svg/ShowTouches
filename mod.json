@@ -38,23 +38,25 @@
 			"default": [255, 255, 255, 255]
 		},
 		"scale": {
-			"name": "Radius",
+			"name": "Scale",
 			"type": "float",
-			"default": 18.0,
-			"min": 5.0,
-			"max": 60.0,
+			"default": 0.7,
+			"min": 0.1,
+			"max": 3.0,
 			"control": {
-				"slider": true
+				"slider": true,
+				"slider-step": 0.05
 			}
 		},
 		"outline-width": {
 			"name": "Outline Thickness",
 			"type": "float",
-			"default": 2.5,
+			"default": 2.0,
 			"min": 0.5,
-			"max": 10.0,
+			"max": 8.0,
 			"control": {
-				"slider": true
+				"slider": true,
+				"slider-step": 0.25
 			}
 		},
 		"fill-opacity": {
@@ -67,15 +69,11 @@
 				"slider": true
 			}
 		},
-		"duration": {
-			"name": "Duration",
-			"type": "float",
-			"default": 0.25,
-			"min": 0.05,
-			"max": 1.5,
-			"control": {
-				"slider": true
-			}
+		"follow-finger": {
+			"name": "Follow Finger",
+			"description": "Ring follows your finger while holding and disappears on release",
+			"type": "bool",
+			"default": true
 		}
 	}
 }
