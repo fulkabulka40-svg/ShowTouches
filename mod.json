@@ -19,19 +19,63 @@
 		"utility"
 	],
 	"links": {
-		"community": "https://discord.gg/adbqkyvbZa",
-		"source": "https://github.com/M336G/ShowTouches"
+		"community": "https://discord.gg",
+		"source": "https://github.com"
 	},
 	"issues": {
 		"info": "Having a problem with the mod? Report the issue on the GitHub repository",
-		"url": "https://github.com/M336G/ShowTouches/issues"
+		"url": "https://github.com"
 	},
 	"settings": {
-		"disable-show-touches": {
-			"name": "Disable Show Touches",
-			"description": "Disables showing touches on the screen",
+		"enabled": {
+			"name": "Enabled",
 			"type": "bool",
-			"default": false
+			"default": true
+		},
+		"color": {
+			"name": "Ring Color",
+			"type": "rgba",
+			"default": [255, 255, 255, 255]
+		},
+		"scale": {
+			"name": "Radius",
+			"type": "float",
+			"default": 18.0,
+			"min": 5.0,
+			"max": 60.0,
+			"control": {
+				"slider": true
+			}
+		},
+		"outline-width": {
+			"name": "Outline Thickness",
+			"type": "float",
+			"default": 2.5,
+			"min": 0.5,
+			"max": 10.0,
+			"control": {
+				"slider": true
+			}
+		},
+		"fill-opacity": {
+			"name": "Fill Opacity",
+			"type": "int",
+			"default": 0,
+			"min": 0,
+			"max": 255,
+			"control": {
+				"slider": true
+			}
+		},
+		"duration": {
+			"name": "Duration",
+			"type": "float",
+			"default": 0.25,
+			"min": 0.05,
+			"max": 1.5,
+			"control": {
+				"slider": true
+			}
 		}
 	}
 }
