@@ -1,5 +1,5 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/CCTouchDispatcher.hpp>
+#include <Geode/modify/CCEGLViewProtocol.hpp>
 #include <cmath>
 #include <vector>
 
@@ -7,10 +7,6 @@ using namespace geode::prelude;
 
 class TouchRingNode : public CCNode {
 protected:
-    ccColor4B m_color;
-    float m_radius;
-    float m_borderWidth;
-    int m_fillAlpha;
     float m_duration;
     float m_elapsed = 0.f;
 
@@ -31,12 +27,45 @@ public:
         this->setPosition(pos);
         this->setZOrder(999999);
 
-        m_color = Mod::get()->getSettingValue<ccColor4B>("color");
-        m_radius = static_cast<float>(Mod::get()->getSettingValue<double>("scale"));
-        m_borderWidth = static_cast<float>(Mod::get()->getSettingValue<double>("outline-width"));
-        m_fillAlpha = static_cast<int>(Mod::get()->getSettingValue<int64_t>("fill-opacity"));
+        auto color = Mod::get()->getSettingValue<ccColor4B>("color");
+        float radius = static_cast<float>(Mod::get()->getSettingValue<double>("scale"));
+        float borderWidth = static_cast<float>(Mod::get()->getSettingValue<double>("outline-width"));
+        int fillAlpha = static_cast<int>(Mod::get()->getSettingValue<int64_t>("fill-opacity"));
         m_duration = static_cast<float>(Mod::get()->getSettingValue<double>("duration"));
 
+        auto drawNode = CCDrawNode::create();
+
+        // Заливка (если fill-opacity > 0)
+        if (fillAlpha > 0) {
+            drawNode->drawDot(ccp(0, 0), radius, ccc4f(
+                color.r / 255.f,
+                color.g / 255.f,
+                color.b / 255.f,
+                fillAlpha / 255.f
+            ));
+        }
+
+        // Обводка через drawSegment (работает на OpenGL ES 2.0 на Android с любой толщиной)
+        if (color.a > 0) {
+            ccColor4F borderColor = {
+                color.r / 255.f,
+                color.g / 255.f,
+                color.b / 255.f,
+                color.a / 255.f
+            };
+
+            constexpr int segments = 64;
+            float halfWidth = borderWidth * 0.5f;
+            for (int i = 0; i < segments; ++i) {
+                float a1 = 2.0f * 3.14159265f * i / segments;
+                float a2 = 2.0f * 3.14159265f * (i + 1) / segments;
+                CCPoint p1 = ccp(radius * std::cos(a1), radius * std::sin(a1));
+                CCPoint p2 = ccp(radius * std::cos(a2), radius * std::sin(a2));
+                drawNode->drawSegment(p1, p2, halfWidth, borderColor);
+            }
+        }
+
+        this->addChild(drawNode);
         this->scheduleUpdate();
         return true;
     }
@@ -47,53 +76,26 @@ public:
             this->removeFromParentAndCleanup(true);
         }
     }
-
-    void draw() override {
-        CCNode::draw();
-
-        constexpr int segments = 64;
-        std::vector<CCPoint> vertices(segments);
-        for (int i = 0; i < segments; ++i) {
-            float angle = 2.0f * 3.14159265f * i / segments;
-            vertices[i] = ccp(m_radius * std::cos(angle), m_radius * std::sin(angle));
-        }
-
-        // Заливка без затухания
-        if (m_fillAlpha > 0) {
-            ccDrawSolidPoly(vertices.data(), segments, ccc4f(
-                m_color.r / 255.f,
-                m_color.g / 255.f,
-                m_color.b / 255.f,
-                m_fillAlpha / 255.f
-            ));
-        }
-
-        // Обводка без затухания — горит ярко и резко пропадает по истечении duration
-        if (m_color.a > 0) {
-            glLineWidth(m_borderWidth);
-            ccDrawColor4B(m_color.r, m_color.g, m_color.b, m_color.a);
-            ccDrawPoly(vertices.data(), segments, true);
-            glLineWidth(1.0f);
-        }
-    }
 };
 
-class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
-    void touches(CCSet* touches, CCEvent* event, unsigned int index) {
-        CCTouchDispatcher::touches(touches, event, index);
+class $modify(ShowTouchesEGLView, CCEGLViewProtocol) {
+    void handleTouchesBegin(int num, int ids[], float xs[], float ys[]) {
+        CCEGLViewProtocol::handleTouchesBegin(num, ids, xs, ys);
 
-        // 0 = CCTOUCHBEGAN
-        if (index != 0) return;
         if (!Mod::get()->getSettingValue<bool>("enabled")) return;
 
-        auto scene = CCDirector::sharedDirector()->getRunningScene();
-        if (!scene || !touches) return;
+        auto director = CCDirector::sharedDirector();
+        auto target = director->getNotificationNode();
+        if (!target) {
+            target = director->getRunningScene();
+        }
+        if (!target) return;
 
-        for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
-            if (auto touch = static_cast<CCTouch*>(*it)) {
-                auto ring = TouchRingNode::create(touch->getLocation());
-                scene->addChild(ring);
-            }
+        for (int i = 0; i < num; ++i) {
+            // Переводим экранные координаты тача в координаты Cocos2d
+            CCPoint pos = director->convertToGL(ccp(xs[i], ys[i]));
+            auto ring = TouchRingNode::create(pos);
+            target->addChild(ring);
         }
     }
 };
