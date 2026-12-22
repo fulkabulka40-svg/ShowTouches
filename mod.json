@@ -33,9 +33,19 @@
 			"default": true
 		},
 		"color": {
-			"name": "Ring Color",
+			"name": "Outline Color",
 			"type": "rgba",
 			"default": [255, 255, 255, 255]
+		},
+		"enable-fill": {
+			"name": "Enable Fill",
+			"type": "bool",
+			"default": true
+		},
+		"fill-color": {
+			"name": "Fill Color & Opacity",
+			"type": "rgba",
+			"default": [255, 255, 255, 100]
 		},
 		"scale": {
 			"name": "Scale",
@@ -57,16 +67,6 @@
 			"control": {
 				"slider": true,
 				"slider-step": 0.25
-			}
-		},
-		"fill-opacity": {
-			"name": "Fill Opacity",
-			"type": "int",
-			"default": 0,
-			"min": 0,
-			"max": 255,
-			"control": {
-				"slider": true
 			}
 		},
 		"follow-finger": {
