@@ -45,7 +45,7 @@
 		"fill-color": {
 			"name": "Fill Color & Opacity",
 			"type": "rgba",
-			"default": [255, 255, 255, 100]
+			"default": [255, 255, 255, 225]
 		},
 		"scale": {
 			"name": "Scale",
@@ -68,12 +68,6 @@
 				"slider": true,
 				"slider-step": 0.25
 			}
-		},
-		"follow-finger": {
-			"name": "Follow Finger",
-			"description": "Ring follows your finger while holding and disappears on release",
-			"type": "bool",
-			"default": true
 		}
 	}
 }
