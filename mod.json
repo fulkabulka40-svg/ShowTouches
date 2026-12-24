@@ -8,7 +8,7 @@
 	},
 	"id": "m336.show-touches",
 	"name": "Show Touches",
-	"version": "v1.0.3",
+	"version": "v1.0.4",
 	"developers": [
 		"M336",
 		"TheSillyDoggo"
@@ -35,7 +35,7 @@
 		"color": {
 			"name": "Outline Color",
 			"type": "rgba",
-			"default": [255, 255, 255, 255]
+			"default": [255, 255, 255, 220]
 		},
 		"enable-fill": {
 			"name": "Enable Fill",
@@ -45,12 +45,12 @@
 		"fill-color": {
 			"name": "Fill Color & Opacity",
 			"type": "rgba",
-			"default": [255, 255, 255, 225]
+			"default": [255, 255, 255, 90]
 		},
 		"scale": {
 			"name": "Scale",
 			"type": "float",
-			"default": 1.0,
+			"default": 1.15,
 			"min": 0.1,
 			"max": 3.0,
 			"control": {
@@ -61,7 +61,7 @@
 		"outline-width": {
 			"name": "Outline Thickness",
 			"type": "float",
-			"default": 2.0,
+			"default": 1.5,
 			"min": 0.5,
 			"max": 8.0,
 			"control": {
