@@ -30,8 +30,8 @@ public:
         float scale = Mod::get()->getSettingValue<float>("scale");
         float borderWidth = Mod::get()->getSettingValue<float>("outline-width");
 
-        if (scale <= 0.01f || scale > 10.0f) scale = 1.0f;
-        if (borderWidth <= 0.01f || borderWidth > 20.0f) borderWidth = 2.0f;
+        if (scale <= 0.01f || scale > 10.0f) scale = 1.15f;
+        if (borderWidth <= 0.01f || borderWidth > 20.0f) borderWidth = 1.5f;
 
         float radius = 10.0f * scale;
         constexpr int segments = 64;
@@ -44,7 +44,6 @@ public:
 
         auto drawNode = CCDrawNode::create();
 
-        // Круглая заливка через 64-угольник (вместо квадратного drawDot)
         if (enableFill && fillColor.a > 0) {
             ccColor4F fillCol = {
                 fillColor.r / 255.f,
@@ -55,7 +54,6 @@ public:
             drawNode->drawPolygon(vertices.data(), segments, fillCol, 0.f, ccc4f(0, 0, 0, 0));
         }
 
-        // Внешняя круглая обводка
         if (outlineColor.a > 0) {
             ccColor4F borderColor = {
                 outlineColor.r / 255.f,
@@ -81,38 +79,56 @@ static std::unordered_map<int, Ref<TouchRingNode>> s_activeRings;
 
 class $modify(ShowTouchesDispatcher, CCTouchDispatcher) {
     void touches(CCSet* touches, CCEvent* event, unsigned int index) {
-        if (touches && Mod::get()->getSettingValue<bool>("enabled")) {
+        if (!Mod::get()->getSettingValue<bool>("enabled")) {
+            if (!s_activeRings.empty()) {
+                for (auto& [id, ring] : s_activeRings) {
+                    if (ring) ring->removeFromParentAndCleanup(true);
+                }
+                s_activeRings.clear();
+            }
+            CCTouchDispatcher::touches(touches, event, index);
+            return;
+        }
+
+        if (touches) {
             auto scene = CCDirector::sharedDirector()->getRunningScene();
-            bool follow = Mod::get()->getSettingValue<bool>("follow-finger");
 
             for (CCSetIterator it = touches->begin(); it != touches->end(); ++it) {
-                if (auto touch = static_cast<CCTouch*>(*it)) {
-                    int id = touch->getID();
+                auto touch = static_cast<CCTouch*>(*it);
+                if (!touch) continue;
 
-                    if (index == 0) {
-                        if (s_activeRings.count(id) && s_activeRings[id]) {
-                            s_activeRings[id]->removeFromParentAndCleanup(true);
+                int id = touch->getID();
+                CCPoint pos = touch->getLocation();
+
+                if (index == 0) { // Touch Began
+                    if (s_activeRings.count(id) && s_activeRings[id]) {
+                        s_activeRings[id]->removeFromParentAndCleanup(true);
+                    }
+                    if (scene) {
+                        auto ring = TouchRingNode::create(pos);
+                        scene->addChild(ring, 999999);
+                        s_activeRings[id] = ring;
+                    }
+                } else if (index == 1) { // Touch Moved — всегда следует за пальцем
+                    auto ringIt = s_activeRings.find(id);
+                    if (ringIt != s_activeRings.end() && ringIt->second) {
+                        if (scene && ringIt->second->getParent() != scene) {
+                            ringIt->second->removeFromParentAndCleanup(false);
+                            scene->addChild(ringIt->second, 999999);
                         }
-                        if (scene) {
-                            auto ring = TouchRingNode::create(touch->getLocation());
-                            scene->addChild(ring, 999999);
-                            s_activeRings[id] = ring;
+                        ringIt->second->setPosition(pos);
+                    } else if (scene) {
+                        auto ring = TouchRingNode::create(pos);
+                        scene->addChild(ring, 999999);
+                        s_activeRings[id] = ring;
+                    }
+                } else if (index == 2 || index == 3) { // Touch Ended / Cancelled
+                    auto ringIt = s_activeRings.find(id);
+                    if (ringIt != s_activeRings.end()) {
+                        if (ringIt->second) {
+                            ringIt->second->removeFromParentAndCleanup(true);
                         }
-                    } else if (index == 1) {
-                        if (follow && s_activeRings.count(id) && s_activeRings[id]) {
-                            if (scene && s_activeRings[id]->getParent() != scene) {
-                                s_activeRings[id]->removeFromParentAndCleanup(false);
-                                scene->addChild(s_activeRings[id], 999999);
-                            }
-                            s_activeRings[id]->setPosition(touch->getLocation());
-                        }
-                    } else if (index == 2 || index == 3) {
-                        if (s_activeRings.count(id)) {
-                            if (s_activeRings[id]) {
-                                s_activeRings[id]->removeFromParentAndCleanup(true);
-                            }
-                            s_activeRings.erase(id);
-                        }
+                        s_activeRings.erase(ringIt);
                     }
                 }
             }
